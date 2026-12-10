@@ -1,3 +1,9 @@
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+  firebase.initializeApp({ /* your config from Firebase */ });
+  const db = firebase.firestore();
+</script>
 <!DOCTYPE html>
 <html lang="en">
 <head>
