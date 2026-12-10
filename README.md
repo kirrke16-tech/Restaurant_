@@ -4,15 +4,14 @@
   firebase.initializeApp({ /* your config from Firebase */ });
   const db = firebase.firestore();
 </script>
-    <!DOCTYPE html>
+          <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Owner Dashboard</title>
+<meta name="claude:search" content="A restaurant owner dashboard. The owner sees waiter calls, tables and live orders, edits the menu, sets UPI payment details and the WiFi password, and views daily earnings. Like a restaurant management panel.">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
 :root{--bg:#EEF2F1;--card:#fff;--ink:#17302B;--muted:#5E716C;--line:#D4DDDA;--call:#C8412D;--new:#E8A317;--cook:#2B6CB0;--done:#2F7D4F}
 @media (prefers-color-scheme:dark){:root{--bg:#0F1C19;--card:#182925;--ink:#E6EFEC;--muted:#93A6A1;--line:#2A3F3A}}
@@ -39,15 +38,19 @@ input{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);ba
 .hide{display:none}
 a.t{display:block;color:inherit;text-decoration:none}
 header a{color:inherit;font-size:.85rem}
+.qrs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}.qr{text-align:center;border:1px solid var(--line);border-radius:12px;padding:12px;break-inside:avoid}.qr div{background:#fff;padding:8px;display:inline-block;border-radius:8px}.qr b{display:block;margin-top:8px}
+@media print{header,#banner,main>section:not(#qr){display:none!important}body{background:#fff;color:#000}}
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 </head>
 <body>
 <div id="app">
-<header><h1>My Restaurant – Owner</h1><span><a href="customer.html?table=1" target="_blank">Open customer page ↗</a> · <span class="muted" id="sales">Today: ₹0</span></span></header>
+<header><h1>My Restaurant – Owner</h1><span><a href="https://claude.ai/artifact/WVydcV7R5gvUoTqahKwZMr#t1" target="_blank">Open customer page ↗</a> · <span class="muted" id="sales">Today: ₹0</span></span></header>
 <main>
 <p id="banner" class="hide" style="background:#C8412D;color:#fff;padding:12px;border-radius:10px;margin:0"></p>
 <section><h2>Waiter calls</h2><div id="calls"><p class="muted">No one is waiting.</p></div></section>
 <section><h2>Tables</h2><p class="muted">Tap a table to open its customer page. Use that link for the table’s QR code.</p><div class="tables" id="tables"></div></section>
+<section id="qr"><h2>Table QR codes</h2><p class="muted">Print one per table. Scanning opens the customer page for that table, and its orders and calls show above under the same table number. To print: use the artifact’s Export → PDF.</p><div class="qrs" id="qrs"></div></section>
 <section><h2>Orders</h2><div id="orders"><p class="muted">No orders yet. New orders appear here instantly.</p></div></section>
 <section><h2>Menu</h2>
 <input id="dName" placeholder="Dish name"> <input id="dPrice" type="number" placeholder="Price ₹" style="width:100px">
@@ -67,25 +70,22 @@ header a{color:inherit;font-size:.85rem}
 </main></div>
 
 <script>
-// Paste your Firebase config here (Firebase console → Project settings → Your apps).
-const firebaseConfig = {
-  apiKey: "PASTE_HERE",
-  authDomain: "PASTE_HERE",
-  databaseURL: "PASTE_HERE",
-  projectId: "PASTE_HERE"
-};
-const TABLES = 10;
+// Shared database adapter: same calls the pages used with Firebase, stored in the artifact's own database
+function mkdb(m){
+ const snapObj=s=>{const o={};s.docs.slice().sort((a,b)=>a.id<b.id?-1:1).forEach(d=>o[d.id]=d.data());return o};
+ const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ const wrap=o=>({val:()=>o});
+ return {ref(path){const p=path.split("/");return{
+  on(_,cb,err){if(p[0]=="settings")m.collection("settings").onSnapshot(s=>{const o=snapObj(s);cb(wrap({wifi:o.wifi&&o.wifi.v,payment:o.payment}))},err);else m.collection(p[0]).onSnapshot(s=>cb(wrap(snapObj(s))),err)},
+  once(_,cb){return m.doc("settings/"+p[1]).get().then(s=>{const d=s.exists?s.data():null;cb(wrap(p[1]=="wifi"?(d&&d.v):d))})},
+  push(obj){const id=nid();return m.collection(p[0]).doc(id).set(obj).then(()=>({key:id}))},
+  set(v){if(p[0]=="settings")return m.doc("settings/"+p[1]).set(p[1]=="wifi"?{v}:v);return m.doc(p[0]+"/"+p[1]).update({[p[2]]:v})},
+  remove(){return m.doc(p[0]+"/"+p[1]).delete()}
+ }}}}
+function connectDb(){return new Promise(res=>{const t=setTimeout(()=>res(null),10000);try{window.claude.use("db").then(m=>{clearTimeout(t);res(m?mkdb(m):null)},()=>{clearTimeout(t);res(null)})}catch(e){clearTimeout(t);res(null)}})}
+const TABLES = 30;
 
 let db, setupError = '';
-try{
-  if(JSON.stringify(firebaseConfig).includes('PASTE_HERE'))
-    throw new Error('Firebase config is not filled in yet. Paste your config at the top of the script.');
-  if(!firebaseConfig.databaseURL)
-    throw new Error('databaseURL is missing from the config. Copy it from Realtime Database (the link at the top, ending in firebaseio.com or firebasedatabase.app).');
-  firebase.initializeApp(firebaseConfig);
-  db = firebase.database();
-}catch(e){ setupError = 'Setup problem: ' + e.message; }
-
 // Stops a request that never answers from freezing the button
 const withTimeout = p => Promise.race([p, new Promise((_,r)=>setTimeout(()=>r(new Error('No response from the database. Check databaseURL and that Realtime Database is created.')),10000))]);
 let orders = {}, calls = {}, started = false;
@@ -119,7 +119,7 @@ function render(){
   for(let i=1;i<=TABLES;i++){
     const calling=open.some(([,c])=>c.table==i), mine=active.filter(([,o])=>o.table==i);
     const due=mine.reduce((s,[,o])=>s+(o.total||0),0);
-    t+=`<a href="customer.html?table=${i}" target="_blank" class="t ${calling?'call':mine.length?'busy':''}">Table ${i}<small>${calling?'Calling!':mine.length?'₹'+due+' due':'Free'}</small></a>`;
+    t+=`<a href="https://claude.ai/artifact/WVydcV7R5gvUoTqahKwZMr#t${i}" target="_blank" class="t ${calling?'call':mine.length?'busy':''}">Table ${i}<small>${calling?'Calling!':mine.length?'₹'+due+' due':'Free'}</small></a>`;
   }
   document.getElementById('tables').innerHTML=t;
 
@@ -201,9 +201,22 @@ function saveWifi(){
 }
 
 // Open the dashboard straight away (no login)
+const CUSTOMER='https://claude.ai/artifact/WVydcV7R5gvUoTqahKwZMr';
+function drawQR(){
+  const box=document.getElementById('qrs');
+  try{
+    for(let i=1;i<=TABLES;i++){
+      const w=document.createElement('div');w.className='qr';
+      const c=document.createElement('div');w.appendChild(c);
+      const l=document.createElement('b');l.textContent='Table '+i;w.appendChild(l);
+      box.appendChild(w);
+      new QRCode(c,{text:CUSTOMER+'#t'+i,width:132,height:132,correctLevel:QRCode.CorrectLevel.M});
+    }
+  }catch(e){box.textContent='QR codes could not be drawn.'}
+}
 window.addEventListener('load', ()=>{
-  if(setupError) return showBanner(setupError);
-  start();
+  drawQR();
+  connectDb().then(d=>{ if(!d) return showBanner('Could not connect to the shared database. Open this page while signed in to Claude.'); db=d; start(); });
 });
 </script>
 </body>
