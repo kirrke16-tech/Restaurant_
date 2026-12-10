@@ -4,7 +4,7 @@
   firebase.initializeApp({ /* your config from Firebase */ });
   const db = firebase.firestore();
 </script>
-<!DOCTYPE html>
+    <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -37,15 +37,17 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--new);outline-of
 input{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .muted{color:var(--muted);font-size:.85rem}
 .hide{display:none}
+a.t{display:block;color:inherit;text-decoration:none}
+header a{color:inherit;font-size:.85rem}
 </style>
 </head>
 <body>
 <div id="app">
-<header><h1>My Restaurant – Owner</h1><span><span class="muted" id="sales">Today: ₹0</span></span></header>
+<header><h1>My Restaurant – Owner</h1><span><a href="customer.html?table=1" target="_blank">Open customer page ↗</a> · <span class="muted" id="sales">Today: ₹0</span></span></header>
 <main>
 <p id="banner" class="hide" style="background:#C8412D;color:#fff;padding:12px;border-radius:10px;margin:0"></p>
 <section><h2>Waiter calls</h2><div id="calls"><p class="muted">No one is waiting.</p></div></section>
-<section><h2>Tables</h2><div class="tables" id="tables"></div></section>
+<section><h2>Tables</h2><p class="muted">Tap a table to open its customer page. Use that link for the table’s QR code.</p><div class="tables" id="tables"></div></section>
 <section><h2>Orders</h2><div id="orders"><p class="muted">No orders yet. New orders appear here instantly.</p></div></section>
 <section><h2>Menu</h2>
 <input id="dName" placeholder="Dish name"> <input id="dPrice" type="number" placeholder="Price ₹" style="width:100px">
@@ -117,7 +119,7 @@ function render(){
   for(let i=1;i<=TABLES;i++){
     const calling=open.some(([,c])=>c.table==i), mine=active.filter(([,o])=>o.table==i);
     const due=mine.reduce((s,[,o])=>s+(o.total||0),0);
-    t+=`<div class="t ${calling?'call':mine.length?'busy':''}">Table ${i}<small>${calling?'Calling!':mine.length?'₹'+due+' due':'Free'}</small></div>`;
+    t+=`<a href="customer.html?table=${i}" target="_blank" class="t ${calling?'call':mine.length?'busy':''}">Table ${i}<small>${calling?'Calling!':mine.length?'₹'+due+' due':'Free'}</small></a>`;
   }
   document.getElementById('tables').innerHTML=t;
 
@@ -203,6 +205,6 @@ window.addEventListener('load', ()=>{
   if(setupError) return showBanner(setupError);
   start();
 });
-db.collection("orders").orderBy("time","desc").onSnapshot(snap => {
-  renderOrders(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-});
+</script>
+</body>
+</html>
