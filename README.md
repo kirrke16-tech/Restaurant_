@@ -197,6 +197,6 @@ window.addEventListener('load', ()=>{
   if(setupError) return showBanner(setupError);
   start();
 });
-</script>
-</body>
-</html>
+db.collection("orders").orderBy("time","desc").onSnapshot(snap => {
+  renderOrders(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+});
