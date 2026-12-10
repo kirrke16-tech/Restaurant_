@@ -1,4 +1,3 @@
-# Restaurant
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,7 +7,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
 :root{--bg:#EEF2F1;--card:#fff;--ink:#17302B;--muted:#5E716C;--line:#D4DDDA;--call:#C8412D;--new:#E8A317;--cook:#2B6CB0;--done:#2F7D4F}
 @media (prefers-color-scheme:dark){:root{--bg:#0F1C19;--card:#182925;--ink:#E6EFEC;--muted:#93A6A1;--line:#2A3F3A}}
@@ -32,24 +30,14 @@ button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--new);outline-offset:2px}
 input{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .muted{color:var(--muted);font-size:.85rem}
-#login{max-width:320px;margin:15vh auto;text-align:center}
 .hide{display:none}
 </style>
 </head>
 <body>
-<div id="login"><section>
-<h1 id="formTitle">Owner login</h1>
-<p><input id="mobile" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number" style="width:100%"></p>
-<p><input id="pass" type="password" placeholder="Password (min 6 characters)" style="width:100%"></p>
-<p id="confirmBox" class="hide"><input id="pass2" type="password" placeholder="Confirm password" style="width:100%"></p>
-<button id="mainBtn" onclick="submitForm()" style="width:100%">Log in</button>
-<p id="err" class="muted"></p>
-<p class="muted" id="switchText">New here? <a href="#" onclick="toggleMode();return false">Create account</a></p>
-</section></div>
-
-<div id="app" class="hide">
-<header><h1>My Restaurant – Owner</h1><span><span class="muted" id="sales">Today: ₹0</span> <button class="alt" onclick="logout()">Log out</button></span></header>
+<div id="app">
+<header><h1>My Restaurant – Owner</h1><span><span class="muted" id="sales">Today: ₹0</span></span></header>
 <main>
+<p id="banner" class="hide" style="background:#C8412D;color:#fff;padding:12px;border-radius:10px;margin:0"></p>
 <section><h2>Waiter calls</h2><div id="calls"><p class="muted">No one is waiting.</p></div></section>
 <section><h2>Tables</h2><div class="tables" id="tables"></div></section>
 <section><h2>Orders</h2><div id="orders"><p class="muted">No orders yet. New orders appear here instantly.</p></div></section>
@@ -71,7 +59,7 @@ input{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);ba
 </main></div>
 
 <script>
-// 1) Paste your Firebase config here (Firebase console → Project settings → Your apps)
+// Paste your Firebase config here (Firebase console → Project settings → Your apps).
 const firebaseConfig = {
   apiKey: "PASTE_HERE",
   authDomain: "PASTE_HERE",
@@ -80,69 +68,34 @@ const firebaseConfig = {
 };
 const TABLES = 10;
 
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-const auth = firebase.auth();
-let orders = {}, calls = {}, started = false, signup = false;
+let db, setupError = '';
+try{
+  if(JSON.stringify(firebaseConfig).includes('PASTE_HERE'))
+    throw new Error('Firebase config is not filled in yet. Paste your config at the top of the script.');
+  if(!firebaseConfig.databaseURL)
+    throw new Error('databaseURL is missing from the config. Copy it from Realtime Database (the link at the top, ending in firebaseio.com or firebasedatabase.app).');
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+}catch(e){ setupError = 'Setup problem: ' + e.message; }
 
-// Mobile number is turned into a login ID behind the scenes
-const toEmail = m => m + '@owner.myrestaurant.app';
-const showErr = t => err.textContent = t;
+// Stops a request that never answers from freezing the button
+const withTimeout = p => Promise.race([p, new Promise((_,r)=>setTimeout(()=>r(new Error('No response from the database. Check databaseURL and that Realtime Database is created.')),10000))]);
+let orders = {}, calls = {}, started = false;
 
-function toggleMode(){
-  signup = !signup;
-  formTitle.textContent = signup ? 'Create owner account' : 'Owner login';
-  mainBtn.textContent = signup ? 'Create account' : 'Log in';
-  confirmBox.classList.toggle('hide', !signup);
-  switchText.innerHTML = signup
-    ? 'Already have an account? <a href="#" onclick="toggleMode();return false">Log in</a>'
-    : 'New here? <a href="#" onclick="toggleMode();return false">Create account</a>';
-  showErr('');
-}
 
-async function submitForm(){
-  const m = mobile.value.trim(), p = pass.value;
-  if(!/^[6-9]\d{9}$/.test(m)) return showErr('Enter a valid 10-digit mobile number.');
-  if(p.length < 6) return showErr('Password must be at least 6 characters.');
-  try{
-    if(signup){
-      if(p !== pass2.value) return showErr('Passwords do not match.');
-      const owner = (await db.ref('settings/ownerUid').once('value')).val();
-      if(owner) return showErr('This restaurant already has an owner account. Log in instead.');
-      const cred = await auth.createUserWithEmailAndPassword(toEmail(m), p);
-      await db.ref('settings/ownerUid').set(cred.user.uid);
-    } else {
-      await auth.signInWithEmailAndPassword(toEmail(m), p);
-    }
-  }catch(e){
-    showErr(e.code==='auth/email-already-in-use' ? 'This mobile number already has an account. Log in instead.'
-      : e.code==='auth/invalid-credential' || e.code==='auth/wrong-password' || e.code==='auth/user-not-found' ? 'Wrong mobile number or password.'
-      : 'Could not log in: ' + e.message);
-  }
-}
-
-function logout(){ auth.signOut(); location.reload(); }
-
-// Stay logged in on this phone until "Log out" is pressed
-auth.onAuthStateChanged(async user=>{
-  if(!user) return;
-  const owner = (await db.ref('settings/ownerUid').once('value')).val();
-  if(owner && owner !== user.uid){ auth.signOut(); return showErr('This account is not the owner of this restaurant.'); }
-  login.classList.add('hide');
-  app.classList.remove('hide');
-  start();
-});
+function showBanner(t){ banner.textContent = t; banner.classList.remove('hide'); }
+const fail = e => showBanner('Could not load data: ' + (/permission/i.test(e.message) ? 'the database rules are blocking it. Set Realtime Database rules to allow read and write.' : e.message));
 function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.4)}catch(e){}}
 
 function start(){
   if(started) return; started=true;
-  db.ref('orders').on('value', s=>{orders=s.val()||{};render()});
+  db.ref('orders').on('value', s=>{orders=s.val()||{};render()}, fail);
   let first=true;
   db.ref('calls').on('value', s=>{
     const c=s.val()||{}, before=Object.keys(calls).length;
     calls=c; if(!first && Object.values(c).filter(x=>!x.done).length>before) beep();
     first=false; render();
-  });
+  }, fail);
   db.ref('settings/wifi').once('value', s=>document.getElementById('wifi').value=s.val()||'');
 }
 
@@ -229,7 +182,8 @@ const _start = start;
 start = function(){
   _start();
   day.value=new Date().toLocaleDateString('en-CA');
-  db.ref('menu').on('value',s=>{menu=s.val()||{};renderMenu()});
+  db.ref('menu').on('value',s=>{menu=s.val()||{};renderMenu()}, fail);
+  renderDay();
   db.ref('settings/payment').once('value',s=>{const p=s.val()||{};upi.value=p.upi||'';payee.value=p.payee||''});
 };
 
@@ -237,3 +191,12 @@ function saveWifi(){
   db.ref('settings/wifi').set(document.getElementById('wifi').value)
     .then(()=>document.getElementById('wifiMsg').textContent='Saved');
 }
+
+// Open the dashboard straight away (no login)
+window.addEventListener('load', ()=>{
+  if(setupError) return showBanner(setupError);
+  start();
+});
+</script>
+</body>
+</html>
